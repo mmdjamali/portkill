@@ -43,6 +43,7 @@ fn parse_ss(output: &str) -> Vec<Listener> {
         listeners.push(Listener { port, process, pid });
     }
 
+    listeners.sort_by_key(|l| l.port);
     listeners
 }
 
@@ -84,11 +85,21 @@ LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=81
 "#;
 
     #[test]
-    fn parses_sample_output() {
+    fn parses_sample_output_sorted_by_port() {
         let listeners = parse_ss(SAMPLE);
         assert_eq!(
             listeners,
             vec![
+                Listener {
+                    port: 22,
+                    process: Some("sshd".into()),
+                    pid: Some(812)
+                },
+                Listener {
+                    port: 53,
+                    process: None,
+                    pid: None
+                },
                 Listener {
                     port: 8025,
                     process: None,
@@ -98,16 +109,6 @@ LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=81
                     port: 39195,
                     process: Some("claude".into()),
                     pid: Some(1687591)
-                },
-                Listener {
-                    port: 53,
-                    process: None,
-                    pid: None
-                },
-                Listener {
-                    port: 22,
-                    process: Some("sshd".into()),
-                    pid: Some(812)
                 },
             ]
         );

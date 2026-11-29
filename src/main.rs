@@ -1,3 +1,4 @@
+use eframe::egui;
 use std::process::Command;
 
 /// One process listening on a TCP port.
@@ -62,15 +63,50 @@ fn list_listeners() -> Result<Vec<Listener>, String> {
     Ok(parse_ss(&String::from_utf8_lossy(&output.stdout)))
 }
 
-fn main() {
-    match list_listeners() {
-        Ok(listeners) => {
-            for l in listeners {
-                println!("{l:?}");
+/// The app's state: either the list of listeners, or the error from loading it.
+struct App {
+    listeners: Result<Vec<Listener>, String>,
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| match &self.listeners {
+            Err(e) => {
+                ui.colored_label(ui.visuals().error_fg_color, e);
             }
-        }
-        Err(e) => eprintln!("{e}"),
+            Ok(listeners) => {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    egui::Grid::new("listeners")
+                        .striped(true)
+                        .num_columns(3)
+                        .show(ui, |ui| {
+                            ui.strong("Port");
+                            ui.strong("Process");
+                            ui.strong("PID");
+                            ui.end_row();
+
+                            for l in listeners {
+                                ui.label(l.port.to_string());
+                                ui.label(l.process.as_deref().unwrap_or("-"));
+                                ui.label(l.pid.map_or("-".to_string(), |pid| pid.to_string()));
+                                ui.end_row();
+                            }
+                        });
+                });
+            }
+        });
     }
+}
+
+fn main() -> eframe::Result {
+    let app = App {
+        listeners: list_listeners(),
+    };
+    eframe::run_native(
+        "portkill",
+        eframe::NativeOptions::default(),
+        Box::new(|_cc| Ok(Box::new(app))),
+    )
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 name = "portkill"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 
 [dependencies]
 # ponytail: glow instead of the default wgpu renderer, much lighter to compile; plenty for a table

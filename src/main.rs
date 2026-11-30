@@ -1,3 +1,5 @@
+mod ui;
+
 use eframe::egui;
 use std::io::ErrorKind;
 use std::process::Command;
@@ -78,30 +80,6 @@ fn list_listeners() -> Result<Vec<Listener>, String> {
     Ok(listeners)
 }
 
-/// Send SIGTERM to a process using the `kill` command.
-fn kill_process(pid: u32) -> Result<(), String> {
-    // Safety net: `kill 0` or a negative PID would signal whole process groups,
-    // and PID 1 is init/systemd.
-    if pid <= 1 || pid > i32::MAX as u32 {
-        return Err(format!("Refusing to kill invalid PID {pid}"));
-    }
-
-    let output = Command::new("kill")
-        .args(["-TERM", &pid.to_string()])
-        .output()
-        .map_err(|e| match e.kind() {
-            ErrorKind::NotFound => "`kill` not found. Install the procps package.".to_string(),
-            _ => format!("Failed to run kill: {e}"),
-        })?;
-
-    if output.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        Err(format!("Failed to kill PID {pid}: {}", stderr.trim()))
-    }
-}
-
 /// Resident memory (RSS) of a process in bytes, read from /proc/<pid>/status.
 fn memory_bytes(pid: u32) -> Option<u64> {
     parse_vmrss(&std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?)
@@ -134,49 +112,46 @@ fn process_dir(pid: u32) -> Option<String> {
     })
 }
 
-/// The app's state: either the list of listeners, or the error from loading it.
-struct App {
-    listeners: Result<Vec<Listener>, String>,
-}
+/// Send SIGTERM to a process using the `kill` command.
+fn kill_process(pid: u32) -> Result<(), String> {
+    // Safety net: `kill 0` or a negative PID would signal whole process groups,
+    // and PID 1 is init/systemd.
+    if pid <= 1 || pid > i32::MAX as u32 {
+        return Err(format!("Refusing to kill invalid PID {pid}"));
+    }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| match &self.listeners {
-            Err(e) => {
-                ui.colored_label(ui.visuals().error_fg_color, e);
-            }
-            Ok(listeners) => {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    egui::Grid::new("listeners")
-                        .striped(true)
-                        .num_columns(3)
-                        .show(ui, |ui| {
-                            ui.strong("Port");
-                            ui.strong("Process");
-                            ui.strong("PID");
-                            ui.end_row();
+    let output = Command::new("kill")
+        .args(["-TERM", &pid.to_string()])
+        .output()
+        .map_err(|e| match e.kind() {
+            ErrorKind::NotFound => "`kill` not found. Install the procps package.".to_string(),
+            _ => format!("Failed to run kill: {e}"),
+        })?;
 
-                            for l in listeners {
-                                ui.label(l.port.to_string());
-                                ui.label(l.process.as_deref().unwrap_or("-"));
-                                ui.label(l.pid.map_or("-".to_string(), |pid| pid.to_string()));
-                                ui.end_row();
-                            }
-                        });
-                });
-            }
-        });
+    if output.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        Err(format!("Failed to kill PID {pid}: {}", stderr.trim()))
     }
 }
 
 fn main() -> eframe::Result {
-    let app = App {
-        listeners: list_listeners(),
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("portkill")
+            .with_app_id("portkill")
+            // We draw our own title bar and rounded corners (see ui.rs).
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_inner_size([760.0, 540.0])
+            .with_min_inner_size([520.0, 320.0]),
+        ..Default::default()
     };
     eframe::run_native(
         "portkill",
-        eframe::NativeOptions::default(),
-        Box::new(|_cc| Ok(Box::new(app))),
+        options,
+        Box::new(|cc| Ok(Box::new(ui::App::new(&cc.egui_ctx)))),
     )
 }
 

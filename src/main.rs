@@ -72,7 +72,10 @@ fn list_listeners() -> Result<Vec<Listener>, String> {
         return Err(format!("ss failed: {}", stderr.trim()));
     }
 
-    Ok(parse_ss(&String::from_utf8_lossy(&output.stdout)))
+    let mut listeners = parse_ss(&String::from_utf8_lossy(&output.stdout));
+    // Hide sockets owned by other users (no visible PID): we can't kill them anyway.
+    listeners.retain(|l| l.pid.is_some());
+    Ok(listeners)
 }
 
 /// The app's state: either the list of listeners, or the error from loading it.

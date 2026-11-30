@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-# ponytail: glow instead of the default wgpu renderer, much lighter to compile; plenty for a table
+# glow instead of the default wgpu renderer: much faster to compile, and enough for a table
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 
 [dev-dependencies]

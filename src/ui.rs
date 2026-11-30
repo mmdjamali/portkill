@@ -1,5 +1,4 @@
-//! The window, styled like a modern dev tool (Linear, Raycast): dark, compact,
-//! thin borders, and a custom title bar merged with the toolbar.
+//! The window: a dark, compact table under our own title bar (the OS one is turned off).
 
 use crate::{Listener, kill_process, list_listeners, memory_bytes, process_dir};
 use eframe::egui::{
@@ -202,7 +201,8 @@ impl eframe::App for App {
                     ))
                 };
                 self.listeners = list_listeners();
-                // ponytail: one delayed reload; slow-exiting processes still need Refresh.
+                // Reload once more after 500ms. A process that takes longer to exit
+                // stays in the list until you press Refresh.
                 self.refresh_at = Some(Instant::now() + Duration::from_millis(500));
             } else if cancelled || modal.should_close() {
                 self.confirm_kill = None;
@@ -401,7 +401,7 @@ fn table(ui: &mut egui::Ui, list: &[Listener]) -> Option<(u32, u16, String)> {
                     }
                     None => cell(ui, process, RichText::new(name).color(TEXT)),
                 }
-                // ponytail: reads /proc on every redraw; cheap for a few dozen rows.
+                // Reads /proc on every redraw. That's cheap for a few dozen rows.
                 let mem_text = l
                     .pid
                     .and_then(memory_bytes)
@@ -642,7 +642,7 @@ fn system_font(pattern: &str) -> Option<Vec<u8>> {
 }
 
 /// Renders the window off-screen to `target/screenshots/*.png`, to check the design
-/// without opening a real window. Run with: `cargo test -j 2 -- --ignored screenshots`
+/// without opening a real window. Run with: `cargo test -- --ignored screenshots`
 #[cfg(test)]
 mod screenshots {
     use super::*;

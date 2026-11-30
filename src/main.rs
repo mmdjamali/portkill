@@ -173,6 +173,12 @@ LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=81
     }
 
     #[test]
+    fn malformed_lines_are_skipped_without_panicking() {
+        let junk = "LISTEN\nLISTEN 0 1 noport 0.0.0.0:*\nLISTEN 0 1 1.2.3.4:http 0.0.0.0:*\nLISTEN 0 1 1.2.3.4:99999 0.0.0.0:*\ngarbage";
+        assert_eq!(parse_ss(junk), vec![]);
+    }
+
+    #[test]
     fn empty_output_gives_no_listeners() {
         assert_eq!(parse_ss(""), vec![]);
     }

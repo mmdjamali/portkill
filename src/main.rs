@@ -120,6 +120,20 @@ fn parse_vmrss(status: &str) -> Option<u64> {
     Some(kb * 1024)
 }
 
+/// The folder a process was started from (its working directory), with the
+/// home folder shown as `~`. None if we can't read it (process exited, no permission).
+fn process_dir(pid: u32) -> Option<String> {
+    let dir = std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?;
+    let dir = dir.to_string_lossy().into_owned();
+    let home = std::env::var("HOME").unwrap_or_default();
+    Some(match dir.strip_prefix(&home) {
+        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
+            format!("~{rest}")
+        }
+        _ => dir,
+    })
+}
+
 /// The app's state: either the list of listeners, or the error from loading it.
 struct App {
     listeners: Result<Vec<Listener>, String>,

@@ -102,6 +102,24 @@ fn kill_process(pid: u32) -> Result<(), String> {
     }
 }
 
+/// Resident memory (RSS) of a process in bytes, read from /proc/<pid>/status.
+fn memory_bytes(pid: u32) -> Option<u64> {
+    parse_vmrss(&std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?)
+}
+
+/// Find the `VmRSS:   12345 kB` line and return it in bytes.
+fn parse_vmrss(status: &str) -> Option<u64> {
+    let kb: u64 = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))?
+        .trim()
+        .strip_suffix("kB")?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(kb * 1024)
+}
+
 /// The app's state: either the list of listeners, or the error from loading it.
 struct App {
     listeners: Result<Vec<Listener>, String>,
@@ -207,6 +225,14 @@ LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=81
     fn malformed_lines_are_skipped_without_panicking() {
         let junk = "LISTEN\nLISTEN 0 1 noport 0.0.0.0:*\nLISTEN 0 1 1.2.3.4:http 0.0.0.0:*\nLISTEN 0 1 1.2.3.4:99999 0.0.0.0:*\ngarbage";
         assert_eq!(parse_ss(junk), vec![]);
+    }
+
+    #[test]
+    fn reads_rss_from_proc_status() {
+        let status = "Name:\tnode\nVmPeak:\t  900000 kB\nVmRSS:\t   51200 kB\nThreads:\t11\n";
+        assert_eq!(parse_vmrss(status), Some(51200 * 1024));
+        // Kernel threads have no VmRSS line.
+        assert_eq!(parse_vmrss("Name:\tkthreadd\n"), None);
     }
 
     #[test]

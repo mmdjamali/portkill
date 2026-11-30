@@ -29,23 +29,31 @@ fn parse_ss(output: &str) -> Vec<Listener> {
             continue;
         };
 
-        // Process info looks like: users:(("sshd",pid=812,fd=3))
-        // It's missing when the socket belongs to another user.
-        // ponytail: only the first process is taken; sockets shared by several processes show one.
-        let process = line
-            .split_once("((\"")
-            .and_then(|(_, rest)| rest.split_once('"'))
-            .map(|(name, _)| name.to_string());
-        let pid = line
-            .split_once("pid=")
-            .and_then(|(_, rest)| rest.split(',').next())
-            .and_then(|pid| pid.parse().ok());
+        let (process, pid) = parse_process(line).unzip();
 
         listeners.push(Listener { port, process, pid });
     }
 
     listeners.sort_by_key(|l| l.port);
     listeners
+}
+
+/// Get the name and PID of the last process at the end of an `ss` line, e.g.
+/// `users:(("sshd",pid=812,fd=4),("sshd",pid=900,fd=4))` gives ("sshd", 900).
+/// Returns None when the socket belongs to another user (no process info).
+///
+/// `ss` prints names raw, so a process can call itself `a",pid=1,fd=3`.
+/// That's why we read from the end: the final `",pid=N,fd=M))` is always real.
+fn parse_process(line: &str) -> Option<(String, u32)> {
+    let users = line
+        .split_once("users:(")?
+        .1
+        .trim_end()
+        .strip_suffix("))")?;
+    let (rest, _fd) = users.rsplit_once(",fd=")?;
+    let (rest, pid) = rest.rsplit_once("\",pid=")?;
+    let (_, name) = rest.rsplit_once("(\"")?;
+    Some((name.to_string(), pid.parse().ok()?))
 }
 
 /// Run `ss -ltnp` and parse its output.
@@ -121,6 +129,20 @@ LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=81
 "#;
 
     #[test]
+    fn spoofed_process_name_cannot_fake_the_pid() {
+        // Real `ss` output for a process that named itself `a",pid=1,fd=3`.
+        let line = r#"LISTEN 0      128        127.0.0.1:41169      0.0.0.0:*    users:(("a",pid=1,fd=3",pid=124823,fd=4))  "#;
+        assert_eq!(
+            parse_ss(line),
+            vec![Listener {
+                port: 41169,
+                process: Some(r#"a",pid=1,fd=3"#.into()),
+                pid: Some(124823)
+            }]
+        );
+    }
+
+    #[test]
     fn parses_sample_output_sorted_by_port() {
         let listeners = parse_ss(SAMPLE);
         assert_eq!(
@@ -129,7 +151,7 @@ LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=81
                 Listener {
                     port: 22,
                     process: Some("sshd".into()),
-                    pid: Some(812)
+                    pid: Some(900)
                 },
                 Listener {
                     port: 53,

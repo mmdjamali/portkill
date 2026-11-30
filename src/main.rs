@@ -1,4 +1,5 @@
 use eframe::egui;
+use std::io::ErrorKind;
 use std::process::Command;
 
 /// One process listening on a TCP port.
@@ -61,7 +62,10 @@ fn list_listeners() -> Result<Vec<Listener>, String> {
     let output = Command::new("ss")
         .arg("-ltnp")
         .output()
-        .map_err(|e| format!("Failed to run ss: {e}"))?;
+        .map_err(|e| match e.kind() {
+            ErrorKind::NotFound => "`ss` not found. Install the iproute2 package.".to_string(),
+            _ => format!("Failed to run ss: {e}"),
+        })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);

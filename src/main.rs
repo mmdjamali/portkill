@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use std::process::Command;
 
 /// One process listening on a TCP port.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Listener {
     port: u16,
     process: Option<String>,
@@ -112,6 +112,18 @@ fn process_dir(pid: u32) -> Option<String> {
     })
 }
 
+/// Full command line of a process from `/proc/<pid>/cmdline`.
+pub(crate) fn process_cmdline(pid: u32) -> Option<String> {
+    let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let cmd = bytes
+        .split(|&b| b == 0)
+        .filter(|part| !part.is_empty())
+        .map(|part| String::from_utf8_lossy(part).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if cmd.is_empty() { None } else { Some(cmd) }
+}
+
 /// Send SIGTERM to a process using the `kill` command.
 fn kill_process(pid: u32) -> Result<(), String> {
     // Safety net: `kill 0` or a negative PID would signal whole process groups,
@@ -144,8 +156,8 @@ fn main() -> eframe::Result {
             // We draw our own title bar and rounded corners (see ui.rs).
             .with_decorations(false)
             .with_transparent(true)
-            .with_inner_size([760.0, 540.0])
-            .with_min_inner_size([520.0, 320.0]),
+            .with_inner_size([1080.0, 660.0])
+            .with_min_inner_size([720.0, 420.0]),
         ..Default::default()
     };
     eframe::run_native(

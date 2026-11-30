@@ -78,6 +78,30 @@ fn list_listeners() -> Result<Vec<Listener>, String> {
     Ok(listeners)
 }
 
+/// Send SIGTERM to a process using the `kill` command.
+fn kill_process(pid: u32) -> Result<(), String> {
+    // Safety net: `kill 0` or a negative PID would signal whole process groups,
+    // and PID 1 is init/systemd.
+    if pid <= 1 || pid > i32::MAX as u32 {
+        return Err(format!("Refusing to kill invalid PID {pid}"));
+    }
+
+    let output = Command::new("kill")
+        .args(["-TERM", &pid.to_string()])
+        .output()
+        .map_err(|e| match e.kind() {
+            ErrorKind::NotFound => "`kill` not found. Install the procps package.".to_string(),
+            _ => format!("Failed to run kill: {e}"),
+        })?;
+
+    if output.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        Err(format!("Failed to kill PID {pid}: {}", stderr.trim()))
+    }
+}
+
 /// The app's state: either the list of listeners, or the error from loading it.
 struct App {
     listeners: Result<Vec<Listener>, String>,

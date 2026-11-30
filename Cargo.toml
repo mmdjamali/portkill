@@ -6,3 +6,7 @@ edition = "2024"
 [dependencies]
 # ponytail: glow instead of the default wgpu renderer, much lighter to compile; plenty for a table
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+
+[dev-dependencies]
+# Test-only: renders the window off-screen to PNG files (see `screenshots` test in src/ui.rs).
+egui_kittest = { version = "0.37", features = ["eframe", "wgpu"] }
